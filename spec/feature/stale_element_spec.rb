@@ -193,6 +193,54 @@ RSpec.describe 'stale element handling' do
     end
   end
 
+  describe 'Firefox adoptNode errors' do
+    def node_failing_text_content_with(message)
+      element = find('#myid')
+      allow(element.native).to receive(:text_content)
+        .and_raise(Playwright::Error.new(name: 'Error', message: message, stack: []))
+
+      element.base
+    end
+
+    it 'treats an adoptNode error on a channel named with ids as stale' do
+      node = node_failing_text_content_with(
+        'Protocol error (Page.adoptNode): error in channel "content::53/76/5": ' \
+        'exception while running method "adoptNode" in namespace "page": Cannot find object with id = id-262',
+      )
+
+      expect { node.all_text }.to raise_error(Capybara::Playwright::Node::StaleReferenceError)
+    end
+
+    it 'treats an adoptNode error on the "content::page" channel as stale' do
+      node = node_failing_text_content_with(
+        'Protocol error (Page.adoptNode): error in channel "content::page": ' \
+        'exception while running method "adoptNode" in namespace "page": Cannot find object with id = id-262',
+      )
+
+      expect { node.all_text }.to raise_error(Capybara::Playwright::Node::StaleReferenceError)
+    end
+
+    it 'retries a page query that meets an adoptNode error' do
+      frame = page.driver.with_playwright_page(&:capybara_current_frame)
+      query_count = 0
+      allow(frame).to receive(:query_selector_all).and_wrap_original do |original, *args|
+        query_count += 1
+        if query_count == 1
+          raise Playwright::Error.new(
+            name: 'Error',
+            message: 'Protocol error (Page.adoptNode): error in channel "content::53/76/5": ' \
+                     'exception while running method "adoptNode" in namespace "page": Cannot find object with id = id-262',
+            stack: [],
+          )
+        end
+
+        original.call(*args)
+      end
+
+      expect(page.driver.find_css('#myid').size).to eq(1)
+    end
+  end
+
   it 'retries clicking and waits for the replacement to become actionable' do
     install_button('click')
     element = find('#myid')
