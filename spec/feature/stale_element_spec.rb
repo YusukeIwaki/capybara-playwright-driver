@@ -193,6 +193,34 @@ RSpec.describe 'stale element handling' do
     end
   end
 
+  describe 'Firefox adoptNode errors' do
+    def fail_text_content_with(message)
+      element = find('#myid')
+      allow(element.native).to receive(:text_content)
+        .and_raise(Playwright::Error.new(message: message))
+
+      element.base
+    end
+
+    it 'treats an adoptNode error on a channel named with ids as stale' do
+      node = fail_text_content_with(
+        'Protocol error (Page.adoptNode): error in channel "content::53/76/5": ' \
+        'exception while running method "adoptNode" in namespace "page": Cannot find object with id = id-262',
+      )
+
+      expect { node.all_text }.to raise_error(Capybara::Playwright::Node::StaleReferenceError)
+    end
+
+    it 'treats an adoptNode error on the "content::page" channel as stale' do
+      node = fail_text_content_with(
+        'Protocol error (Page.adoptNode): error in channel "content::page": ' \
+        'exception while running method "adoptNode" in namespace "page": Cannot find object with id = id-262',
+      )
+
+      expect { node.all_text }.to raise_error(Capybara::Playwright::Node::StaleReferenceError)
+    end
+  end
+
   it 'retries clicking and waits for the replacement to become actionable' do
     install_button('click')
     element = find('#myid')
