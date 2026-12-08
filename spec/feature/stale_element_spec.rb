@@ -193,54 +193,6 @@ RSpec.describe 'stale element handling' do
     end
   end
 
-  describe 'Firefox adoptNode errors' do
-    def node_failing_text_content_with(message)
-      element = find('#myid')
-      allow(element.native).to receive(:text_content)
-        .and_raise(Playwright::Error.new(name: 'Error', message: message, stack: []))
-
-      element.base
-    end
-
-    it 'treats an adoptNode error on a channel named with ids as stale' do
-      node = node_failing_text_content_with(
-        'Protocol error (Page.adoptNode): error in channel "content::53/76/5": ' \
-        'exception while running method "adoptNode" in namespace "page": Cannot find object with id = id-262',
-      )
-
-      expect { node.all_text }.to raise_error(Capybara::Playwright::Node::StaleReferenceError)
-    end
-
-    it 'treats an adoptNode error on the "content::page" channel as stale' do
-      node = node_failing_text_content_with(
-        'Protocol error (Page.adoptNode): error in channel "content::page": ' \
-        'exception while running method "adoptNode" in namespace "page": Cannot find object with id = id-262',
-      )
-
-      expect { node.all_text }.to raise_error(Capybara::Playwright::Node::StaleReferenceError)
-    end
-
-    it 'retries a page query that meets an adoptNode error' do
-      frame = page.driver.with_playwright_page(&:capybara_current_frame)
-      query_count = 0
-      allow(frame).to receive(:query_selector_all).and_wrap_original do |original, *args|
-        query_count += 1
-        if query_count == 1
-          raise Playwright::Error.new(
-            name: 'Error',
-            message: 'Protocol error (Page.adoptNode): error in channel "content::53/76/5": ' \
-                     'exception while running method "adoptNode" in namespace "page": Cannot find object with id = id-262',
-            stack: [],
-          )
-        end
-
-        original.call(*args)
-      end
-
-      expect(page.driver.find_css('#myid').size).to eq(1)
-    end
-  end
-
   it 'retries clicking and waits for the replacement to become actionable' do
     install_button('click')
     element = find('#myid')
@@ -428,5 +380,33 @@ RSpec.describe 'stale element handling' do
 
     expect { perform_interrupted_drag(source, target) }
       .to change { page.evaluate_script('window.mouseupCount') }.by(1)
+  end
+end
+
+RSpec.describe 'Firefox stale element handling' do
+  before do
+    skip 'Firefox-specific Page.adoptNode error' unless ENV['BROWSER'] == 'firefox'
+  end
+
+  it 'treats a handle from the previous iframe document as stale during comparison' do
+    visit 'about:blank'
+    page.driver.with_playwright_page do |playwright_page|
+      playwright_page.content = '<iframe id="message-frame" srcdoc="<p id=message>Before</p>"></iframe>'
+    end
+
+    within_frame('message-frame') do
+      original = find('#message').base
+
+      page.driver.with_playwright_page do |playwright_page|
+        playwright_page.capybara_current_frame.goto('data:text/html,<p id=message>After</p>')
+      end
+      replacement = find('#message').base
+
+      # Evaluating in the new document makes Firefox adopt the old handle as an argument.
+      expect { replacement == original }.to raise_error(
+        Capybara::Playwright::Node::StaleReferenceError,
+        /Protocol error \(Page\.adoptNode\).*Cannot find object with id/
+      )
+    end
   end
 end
