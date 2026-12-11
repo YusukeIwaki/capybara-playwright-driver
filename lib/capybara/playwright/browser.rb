@@ -276,6 +276,7 @@ module Capybara
             /Execution context was destroyed, most likely because of a navigation/,
             /Cannot find context with specified id/,
             /Unable to adopt element handle from a different document/,
+            /error in channel "content::[^"]+": exception while running method "adoptNode"/, # for Firefox
             /maybe frame was detached/
             # ignore error for retry
             @internal_logger.warn(err.message)

@@ -382,3 +382,31 @@ RSpec.describe 'stale element handling' do
       .to change { page.evaluate_script('window.mouseupCount') }.by(1)
   end
 end
+
+RSpec.describe 'Firefox stale element handling' do
+  before do
+    skip 'Firefox-specific Page.adoptNode error' unless ENV['BROWSER'] == 'firefox'
+  end
+
+  it 'treats a handle from the previous iframe document as stale during comparison' do
+    visit 'about:blank'
+    page.driver.with_playwright_page do |playwright_page|
+      playwright_page.content = '<iframe id="message-frame" srcdoc="<p id=message>Before</p>"></iframe>'
+    end
+
+    within_frame('message-frame') do
+      original = find('#message').base
+
+      page.driver.with_playwright_page do |playwright_page|
+        playwright_page.capybara_current_frame.goto('data:text/html,<p id=message>After</p>')
+      end
+      replacement = find('#message').base
+
+      # Evaluating in the new document makes Firefox adopt the old handle as an argument.
+      expect { replacement == original }.to raise_error(
+        Capybara::Playwright::Node::StaleReferenceError,
+        /Protocol error \(Page\.adoptNode\).*Cannot find object with id/
+      )
+    end
+  end
+end
