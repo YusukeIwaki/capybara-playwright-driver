@@ -93,7 +93,8 @@ module Capybara
         # video path can be acquired only before closing context.
         # video is completely saved only after closing context.
         video_path = @browser&.video_path
-
+        nil
+      ensure
         # [NOTE] @playwright_browser should keep alive for better performance.
         # Only `Browser` is disposed.
         @browser&.clear_browser_contexts

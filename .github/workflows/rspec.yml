@@ -31,7 +31,7 @@ jobs:
         env:
           PLAYWRIGHT_CLI_EXECUTABLE_PATH: ./node_modules/.bin/playwright
         timeout-minutes: 3
-      - run: bundle exec rspec spec/feature/ --exclude-pattern "spec/feature/example_spec.rb"
+      - run: bundle exec rspec spec/feature/ spec/features/ --exclude-pattern "spec/feature/example_spec.rb"
         env:
           PLAYWRIGHT_CLI_EXECUTABLE_PATH: ./node_modules/.bin/playwright
         timeout-minutes: 3
@@ -68,7 +68,7 @@ jobs:
         env:
           PLAYWRIGHT_CLI_EXECUTABLE_PATH: ./node_modules/.bin/playwright
         timeout-minutes: 3
-      - run: bundle exec rspec spec/feature/ --exclude-pattern "spec/feature/example_spec.rb"
+      - run: bundle exec rspec spec/feature/ spec/features/ --exclude-pattern "spec/feature/example_spec.rb"
         env:
           PLAYWRIGHT_CLI_EXECUTABLE_PATH: ./node_modules/.bin/playwright
         timeout-minutes: 3
@@ -167,7 +167,7 @@ jobs:
           PLAYWRIGHT_CLI_EXECUTABLE_PATH: ./node_modules/.bin/playwright
         timeout-minutes: 3
       - name: Run remaining feature specs with Firefox
-        run: bundle exec rspec spec/feature/ --exclude-pattern "spec/feature/example_spec.rb"
+        run: bundle exec rspec spec/feature/ spec/features/ --exclude-pattern "spec/feature/example_spec.rb"
         env:
           BROWSER: firefox
           PLAYWRIGHT_CLI_EXECUTABLE_PATH: ./node_modules/.bin/playwright
