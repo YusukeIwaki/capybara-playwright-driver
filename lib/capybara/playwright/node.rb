@@ -306,40 +306,40 @@ module Capybara
       # @param value [String, Array] Array is only allowed if node has 'multiple' attribute
       # @param options [Hash] Driver specific options for how to set a value on a node
       def set(value, **options)
-        settable_class =
-          case tag_name
-          when 'input'
-            case attribute('type')
-            when 'radio'
-              RadioButton
-            when 'checkbox'
-              Checkbox
-            when 'file'
-              FileUpload
-            when 'date'
-              DateInput
-            when 'time'
-              TimeInput
-            when 'datetime-local'
-              DateTimeInput
-            when 'color'
-              JSValueInput
-            when 'range'
-              JSValueInput
-            else
-              TextInput
-            end
-          when 'textarea'
-            TextInput
-          else
-            if @element.editable?
-              TextInput
-            else
-              raise NotSupportedByDriverError
-            end
-          end
-
         assert_element_not_stale do
+          settable_class =
+            case tag_name
+            when 'input'
+              case attribute('type')
+              when 'radio'
+                RadioButton
+              when 'checkbox'
+                Checkbox
+              when 'file'
+                FileUpload
+              when 'date'
+                DateInput
+              when 'time'
+                TimeInput
+              when 'datetime-local'
+                DateTimeInput
+              when 'color'
+                JSValueInput
+              when 'range'
+                JSValueInput
+              else
+                TextInput
+              end
+            when 'textarea'
+              TextInput
+            else
+              if @element.editable?
+                TextInput
+              else
+                raise NotSupportedByDriverError
+              end
+            end
+
           settable_class.new(@element, capybara_default_wait_time, @internal_logger).set(value, **options)
         end
       rescue ::Playwright::TimeoutError => err
@@ -602,25 +602,29 @@ module Capybara
       end
 
       def select_option
-        return false if disabled?
+        assert_element_not_stale do
+          next false if disabled?
 
-        select_element = parent_select_element
-        if select_element.evaluate('el => el.multiple')
-          selected_options = select_element.query_selector_all('option:checked')
-          selected_options << @element
-          select_element.select_option(element: selected_options, timeout: capybara_default_wait_time)
-        else
-          select_element.select_option(element: @element, timeout: capybara_default_wait_time)
+          select_element = parent_select_element
+          if select_element.evaluate('el => el.multiple')
+            selected_options = select_element.query_selector_all('option:checked')
+            selected_options << @element
+            select_element.select_option(element: selected_options, timeout: capybara_default_wait_time)
+          else
+            select_element.select_option(element: @element, timeout: capybara_default_wait_time)
+          end
         end
       end
 
       def unselect_option
-        if parent_select_element.evaluate('el => el.multiple')
-          return false if disabled?
+        assert_element_not_stale do
+          if parent_select_element.evaluate('el => el.multiple')
+            next false if disabled?
 
-          @element.evaluate('el => el.selected = false')
-        else
-          raise Capybara::UnselectNotAllowed, 'Cannot unselect option from single select box.'
+            @element.evaluate('el => el.selected = false')
+          else
+            raise Capybara::UnselectNotAllowed, 'Cannot unselect option from single select box.'
+          end
         end
       end
 
@@ -996,12 +1000,12 @@ module Capybara
       end
 
       ATTACH_FILE = <<~JAVASCRIPT
-        () => {
-          const input = document.createElement('INPUT');
+        (el) => {
+          const input = el.ownerDocument.createElement('INPUT');
           input.type = 'file';
           input.multiple = true;
           input.style.display = 'none';
-          document.body.appendChild(input);
+          el.ownerDocument.body.appendChild(input);
           return input;
         }
       JAVASCRIPT
@@ -1028,13 +1032,15 @@ module Capybara
       JAVASCRIPT
 
       def drop(*args)
-        if args.first.is_a?(String) || args.first.is_a?(Pathname)
-          input = @page.evaluate_handle(ATTACH_FILE)
-          input.as_element.set_input_files(args.map(&:to_s))
-          @element.evaluate(DROP_FILE, arg: input)
-        else
-          items = args.flat_map { |arg| arg.map { |(type, data)| { type: type, data: data } } }
-          @element.evaluate(DROP_STRING, arg: items)
+        assert_element_not_stale do
+          if args.first.is_a?(String) || args.first.is_a?(Pathname)
+            input = @element.evaluate_handle(ATTACH_FILE)
+            input.as_element.set_input_files(args.map(&:to_s))
+            @element.evaluate(DROP_FILE, arg: input)
+          else
+            items = args.flat_map { |arg| arg.map { |(type, data)| { type: type, data: data } } }
+            @element.evaluate(DROP_STRING, arg: items)
+          end
         end
       end
 
@@ -1050,7 +1056,9 @@ module Capybara
         }
         JAVASCRIPT
 
-        @element.evaluate(js, arg: [x, y])
+        assert_element_not_stale do
+          @element.evaluate(js, arg: [x, y])
+        end
       end
 
       def scroll_to(element, location, position = nil)
@@ -1058,9 +1066,13 @@ module Capybara
         if element.is_a? Capybara::Playwright::Node
           scroll_element_to_location(element, location)
         elsif location.is_a? Symbol
-          scroll_to_location(location)
+          assert_element_not_stale do
+            scroll_to_location(location)
+          end
         else
-          scroll_to_coords(*position)
+          assert_element_not_stale do
+            scroll_to_coords(*position)
+          end
         end
 
         self
@@ -1251,7 +1263,9 @@ module Capybara
       end
 
       def trigger(event)
-        @element.dispatch_event(event)
+        assert_element_not_stale do
+          @element.dispatch_event(event)
+        end
       end
 
       def shadow_root
