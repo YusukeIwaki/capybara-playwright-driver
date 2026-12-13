@@ -410,3 +410,110 @@ RSpec.describe 'Firefox stale element handling' do
     end
   end
 end
+
+RSpec.describe 'actions on an element from a replaced frame document' do
+  def within_frame_document(html, &block)
+    visit 'about:blank'
+    page.driver.with_playwright_page do |playwright_page|
+      playwright_page.content = %(<iframe id="stale-frame" srcdoc='#{html}'></iframe>)
+    end
+
+    within_frame('stale-frame', &block)
+  end
+
+  def replace_frame_document(html)
+    page.driver.with_playwright_page do |playwright_page|
+      playwright_page.capybara_current_frame.goto("data:text/html,#{html}")
+    end
+  end
+
+  def find_then_replace_frame_document(html, selector)
+    within_frame_document(html) do
+      element = find(selector)
+      replace_frame_document(html)
+
+      yield element
+    end
+  end
+
+  it 'retries set on the replacement once the tag name is known' do
+    html = '<input id="name">'
+    within_frame_document(html) do
+      element = find('#name')
+      element.tag_name
+      replace_frame_document(html)
+
+      element.set('Alice')
+
+      expect(find('#name').value).to eq('Alice')
+    end
+  end
+
+  it 'retries select_option on the replacement when the document is replaced after the disabled check' do
+    html = '<select id="color"><option>Red</option><option id="blue">Blue</option></select>'
+    within_frame_document(html) do
+      element = find('#blue')
+      allow(element.base).to receive(:disabled?).and_wrap_original do |original|
+        original.call.tap { replace_frame_document(html) }
+      end
+
+      element.select_option
+
+      expect(find('#color').value).to eq('Blue')
+    end
+  end
+
+  it 'retries unselect_option on the replacement' do
+    html = '<select multiple><option id="red" selected>Red</option></select>'
+    find_then_replace_frame_document(html, '#red') do |element|
+      element.unselect_option
+
+      expect(find('#red')).not_to be_selected
+    end
+  end
+
+  it 'retries trigger on the replacement' do
+    html = '<p id="target" onclick="this.textContent = this.id">Waiting</p>'
+    find_then_replace_frame_document(html, '#target') do |element|
+      element.trigger('click')
+
+      expect(find('#target').text).to eq('target')
+    end
+  end
+
+  it 'retries drop on the replacement' do
+    html = '<p id="target" ondrop="this.textContent = event.dataTransfer.getData(event.dataTransfer.types[0])">Waiting</p>'
+    find_then_replace_frame_document(html, '#target') do |element|
+      element.drop('text/plain' => 'Alice')
+
+      expect(find('#target').text).to eq('Alice')
+    end
+  end
+
+  it 'retries dropping a file on the replacement' do
+    html = '<p id="target" ondrop="this.textContent = event.dataTransfer.files[0].name">Waiting</p>'
+    find_then_replace_frame_document(html, '#target') do |element|
+      element.drop(__FILE__)
+
+      expect(find('#target').text).to eq(File.basename(__FILE__))
+    end
+  end
+
+  it 'retries scrolling by an offset on the replacement' do
+    html = '<div id="list" style="height: 50px; overflow: scroll"><div style="height: 500px"></div></div>'
+    find_then_replace_frame_document(html, '#list') do |element|
+      element.scroll_to(:current, offset: [0, 100])
+
+      expect(find('#list').evaluate_script('this.scrollTop')).to eq(100)
+    end
+  end
+
+  it 'retries scroll_to on the replacement' do
+    html = '<div id="list" style="height: 50px; overflow: scroll"><div style="height: 500px"></div></div>'
+    find_then_replace_frame_document(html, '#list') do |element|
+      element.scroll_to(:bottom)
+
+      expect(find('#list').evaluate_script('this.scrollTop')).to be > 0
+    end
+  end
+end
