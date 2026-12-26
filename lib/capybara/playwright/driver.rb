@@ -75,7 +75,9 @@ module Capybara
         end
       end
 
-      private def quit
+      # Called by Capybara::Session#quit (only if the driver responds to it) and at exit.
+      # Safe to call more than once.
+      def quit
         @playwright_browser&.close
         @playwright_browser = nil
         @browser_runner.stop
